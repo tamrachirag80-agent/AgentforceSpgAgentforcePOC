@@ -1,0 +1,44 @@
+# AGF-102: run the agent test suite in UAT on every pull request to main.
+# Runs only when Salesforce metadata changes, so doc-only PRs do not use the LLM budget.
+name: Agent tests (UAT)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "force-app/**"
+  workflow_dispatch:
+
+jobs:
+  agent-tests:
+    runs-on: ubuntu-latest
+    env:
+      # Change this to the API name of the test suite you want CI to run.
+      AGENT_TEST_SUITE: CI_Sample_Test
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Salesforce CLI
+        run: npm install --global @salesforce/cli
+
+      - name: Log in to UAT (auth URL from GitHub secret)
+        run: |
+          echo "${{ secrets.UAT_AUTH_URL }}" > auth.txt
+          sf org login sfdx-url --sfdx-url-file auth.txt --alias UAT
+          rm auth.txt
+
+      - name: Run agent test suite in UAT
+        run: sf agent test run --api-name "$AGENT_TEST_SUITE" --target-org UAT --wait 20 --result-format junit --output-dir test-results
+
+      - name: Save test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-test-results
+          path: test-results
